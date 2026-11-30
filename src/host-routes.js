@@ -109,7 +109,13 @@ export function createHostRoutes({ getRuntime, getDiagnostics, getSettings, reme
     identityWrites = commit;
     return commit;
   }
-  const loginFlow = createCindyAuthController({ ...authOptions, deviceId: hostDeviceId, commitSession: commitLogin, onStart: () => { identityEpoch++; } });
+  function invalidateIdentity() {
+    identityEpoch++;
+    // Invalidate any in-flight rejoin immediately, not after verification/logout awaits.
+    getRuntime()?.cancelDeviceRecovery?.();
+    return identityEpoch;
+  }
+  const loginFlow = createCindyAuthController({ ...authOptions, deviceId: hostDeviceId, commitSession: commitLogin, onStart: invalidateIdentity });
   async function handleLoginFlow(req, res, body) {
     const result = await loginFlow.command(body);
     sendJson(res, result.ok ? 200 : (result.statusCode ?? 400), result);
@@ -178,9 +184,23 @@ export function createHostRoutes({ getRuntime, getDiagnostics, getSettings, reme
     // The card's button is an escape hatch, not the mechanism: the Host retries on its
     // own with backoff (`host-reconnect.js`). This path exists so a person can skip the
     // wait — it drops any queued retry and forgets the ladder.
-    if (typeof runtime.reconnectNow === 'function') await runtime.reconnectNow();
-    else await runtime.connect();
+    const result = typeof runtime.reconnectNow === 'function' ? await runtime.reconnectNow() : await runtime.connect();
+    if (result?.ok === false) { sendJson(res, result.statusCode ?? 409, { ...result, status: runtime.getStatus() }); return; }
     sendJson(res, 200, { ok: true, status: runtime.getStatus() });
+  }
+
+  async function handleRejoin(req, res, body) {
+    if (!body || Array.isArray(body) || Object.keys(body).length !== 0) {
+      sendJson(res, 400, { ok: false, message: '重新加入只接受当前设备，不接受设备 ID 或连接地址' }); return;
+    }
+    const runtime = getRuntime();
+    if (!runtime?.rejoinDevice) { sendJson(res, 503, { ok: false, message: 'Cindy Host 运行时尚未就绪' }); return; }
+    const epoch = identityEpoch;
+    const result = await runtime.rejoinDevice();
+    if (disposed || identityEpoch !== epoch || runtime !== getRuntime()) {
+      sendJson(res, 409, { ok: false, message: '登录身份已改变，未继续连接；服务端登记结果可能已生效' }); return;
+    }
+    sendJson(res, result.ok ? 200 : result.statusCode ?? 502, { ...result, status: runtime.getStatus() });
   }
 
   async function handleRequestCode(req, res, body) {
@@ -189,7 +209,7 @@ export function createHostRoutes({ getRuntime, getDiagnostics, getSettings, reme
   }
 
   async function handleVerifyCode(req, res, body) {
-    const generation = ++identityEpoch;
+    const generation = invalidateIdentity();
     await loginFlow.stop();
     const result = await verifyCredential({ kind: body.kind, identifier: body.identifier, code: body.code, deviceId: await hostDeviceId() });
     if (!result.ok) { sendJson(res, 400, result); return; }
@@ -199,7 +219,7 @@ export function createHostRoutes({ getRuntime, getDiagnostics, getSettings, reme
   }
 
   async function handleSelectAccount(req, res, body) {
-    const generation = ++identityEpoch;
+    const generation = invalidateIdentity();
     await loginFlow.stop();
     const result = await selectCredential({ loginTicket: body.loginTicket, accountId: body.accountId, deviceId: await hostDeviceId() });
     if (!result.ok) { sendJson(res, 400, result); return; }
@@ -209,7 +229,7 @@ export function createHostRoutes({ getRuntime, getDiagnostics, getSettings, reme
   }
 
   async function handleLogout(req, res) {
-    identityEpoch++;
+    invalidateIdentity();
     await loginFlow.stop();
     await identityWrites.catch(() => {});
     const runtime = getRuntime();
@@ -266,6 +286,7 @@ export function createHostRoutes({ getRuntime, getDiagnostics, getSettings, reme
     ['POST /devices/delete', handleDeleteDevice],
     ['GET /status', handleStatus],
     ['POST /reconnect', handleReconnect],
+    ['POST /rejoin', handleRejoin],
     ['POST /login/flow', handleLoginFlow],
     ['POST /login/request-code', handleRequestCode],
     ['POST /login/verify-code', handleVerifyCode],
@@ -275,7 +296,7 @@ export function createHostRoutes({ getRuntime, getDiagnostics, getSettings, reme
   ]);
 
   /** Paths that take a JSON body. */
-  const BODY_PATHS = new Set(['/devices/delete', '/reconnect', '/login/flow', '/login/request-code', '/login/verify-code', '/login/select-account', '/logout', '/selftest']);
+  const BODY_PATHS = new Set(['/devices/delete', '/reconnect', '/rejoin', '/login/flow', '/login/request-code', '/login/verify-code', '/login/select-account', '/logout', '/selftest']);
 
   /**
    * The one handler registered on the web server.

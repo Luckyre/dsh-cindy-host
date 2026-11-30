@@ -38,6 +38,17 @@ test('mutation admission rejects cross-site forms, Origin forgery and rebinding 
   assert.equal(isSafeHostMutation({ headers: { host: '[::1]:41489', origin: 'http://[::1]:41489', 'content-type': 'application/json' } }), true);
 });
 
+test('rejoin route enforces same-origin empty JSON and reports the runtime outcome', async t => {
+  let calls = 0;
+  const runtime = { rejoinDevice: async () => { calls++; return { ok: false, statusCode: 404, code: 'REJOIN_REJECTED', message: 'unsupported' }; }, getStatus: () => ({ state: 'failed' }) };
+  const h = setup({ getRuntime: () => runtime }); t.after(() => h.routes.dispose());
+  assert.equal((await call(h.routes, '/rejoin', {}, { host: '127.0.0.1:41489', origin: 'https://evil.invalid', 'content-type': 'application/json' })).status, 403);
+  for (const body of [{ deviceId: 'other' }, { url: 'https://evil.invalid' }, []]) assert.equal((await call(h.routes, '/rejoin', body)).status, 400);
+  assert.equal(calls, 0);
+  const response = await call(h.routes, '/rejoin', {});
+  assert.equal(response.status, 404); assert.equal(response.body.code, 'REJOIN_REJECTED'); assert.equal(calls, 1);
+});
+
 test('flow routes return a secret-free projection and restart the network only after secure persistence', async t => {
   const h = setup(); t.after(() => h.routes.dispose());
   let response = await call(h.routes, '/login/flow', { action: 'start', region: 'global' });

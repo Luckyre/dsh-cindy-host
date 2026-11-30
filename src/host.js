@@ -25,7 +25,8 @@ import { openInputDeliveryStore, deliveryError } from './host-input-delivery-sto
 import { createInputDeliveryCoordinator } from './host-input-delivery.js';
 import { realpath as realpathImpl, stat as statImpl } from 'node:fs/promises';
 import { extname as extnameImpl, resolve as resolvePathImpl } from 'node:path';
-import { restoreSession } from './auth-session.js';
+import { restoreSession, resolveFreshLoginSession } from './auth-session.js';
+import { rejoinAccountDevice } from './host-device-rejoin.js';
 import { createChannelRouter, invokeError, refusalError } from './cindy-channels.js';
 import { NATIVE_PIN_MEMBERSHIP_AT } from './dsh-session-archive.js';
 import { createApprovalRegistry } from './host-approvals.js';
@@ -143,7 +144,12 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
     try { boundEndpoints = sessionEndpoints(await (options.credentialPorts?.loadSession ?? loadNetworkCredential)()); }
     catch (error) { if (['SESSION_REALM_MISMATCH', 'INVALID_ENDPOINT_MANIFEST', 'INVALID_REGION'].includes(error?.code)) networkError = error; }
   }
-  const resolver = options.resolveSession ?? (() => restoreSession(options.credentialPorts));
+  let initialSession = options.initialSession ? { ...options.initialSession } : null;
+  const resolver = options.resolveSession ?? (() => {
+    const fresh = initialSession;
+    initialSession = null;
+    return fresh ? resolveFreshLoginSession(fresh, options.credentialPorts) : restoreSession(options.credentialPorts);
+  });
   const resolveSession = async () => {
     const current = options.identityIsCurrent ?? (() => true);
     if (!current() || networkError) return { ok: false, reason: 'SESSION_REALM_MISMATCH', message: '登录身份或账号区域已改变，请重新连接' };
@@ -649,6 +655,12 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
   // and must not touch the runtime.
   let generation = 0;
   let stopped = false;
+  const deviceRecovery = { required: false, rejoining: false, closeCode: null, lastError: null };
+  let recoveryCredential = null;
+  let removalCleanup = Promise.resolve();
+  let rejoinController = null;
+  let socketErrorTimer = null;
+  const removedMessage = '此设备已从 Cindy 账号移除；自动重连已停止，请点击「重新加入此设备」';
   // Peer connections never outlive the relay/account authorization that created them.
   const transferDiagnostics = createTransferDiagnostics({ now: () => Number(now()) });
   let fileExports;
@@ -954,7 +966,7 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
   function scheduleReconnect(reason) {
     // Never reconnect behind the user's back: an explicit switch-off or a full stop
     // ends the story, and a second timer must not stack on an already-pending one.
-    if (stopped || !active || reconnectTimer !== null) return;
+    if (stopped || !active || deviceRecovery.required || reconnectTimer !== null) return;
     const attempt = reconnectAttempt;
     reconnectAttempt += 1;
     reconnectReason = reason;
@@ -984,6 +996,7 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
    * resets the ladder so a host that had backed off to 30s comes back immediately.
    */
   async function reconnectNow() {
+    if (deviceRecovery.required) return { ok: false, statusCode: 409, code: 'DEVICE_REMOVED', message: removedMessage };
     cancelReconnect();
     reconnectAttempt = 0;
     reconnectReason = null;
@@ -1355,6 +1368,39 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
       return result;
     } finally {
       pendingDeletes.delete(deviceId);
+    }
+  }
+
+  /** Explicit same-device recovery; never called by timers, login, or switch changes. */
+  async function rejoinDevice() {
+    const fail = (code, message) => ({ ok: false, statusCode: 409, code, message });
+    if (stopped || !active) return fail('CONNECTION_DISABLED', '请先打开连接开关，再重新加入此设备');
+    if (!deviceRecovery.required || !recoveryCredential) return fail('RECOVERY_NOT_REQUIRED', '当前没有可恢复的设备移除状态，请刷新');
+    if (deviceRecovery.rejoining) return fail('RECOVERY_BUSY', '设备正在重新加入，请稍候');
+    const epoch = generation;
+    const credential = recoveryCredential;
+    const controller = new AbortController();
+    rejoinController = controller;
+    deviceRecovery.rejoining = true;
+    deviceRecovery.lastError = null;
+    const current = () => !stopped && active && generation === epoch && recoveryCredential === credential && !controller.signal.aborted;
+    try {
+      await removalCleanup;
+      if (!current()) return fail('RECOVERY_SUPERSEDED', '连接或身份已改变，未发送重新加入请求');
+      const result = await rejoinAccountDevice({ session: credential, relayUrl, fetchImpl, signal: controller.signal });
+      if (!current()) return fail('RECOVERY_SUPERSEDED', '连接已关闭或身份已改变；未继续连接，服务端登记结果可能已生效');
+      if (!result.ok) { deviceRecovery.lastError = result.message; return result; }
+      deviceRecovery.required = false;
+      deviceRecovery.closeCode = null;
+      recoveryCredential = null;
+      reconnectAttempt = 0;
+      reconnectReason = null;
+      status.setState('connecting', '设备登记已恢复，正在连接 Cindy');
+      await connect();
+      if (controller.signal.aborted || stopped || !active) return fail('RECOVERY_SUPERSEDED', '重新加入后的连接已取消；服务端登记结果可能已生效');
+      return result;
+    } finally {
+      if (rejoinController === controller) { rejoinController = null; deviceRecovery.rejoining = false; }
     }
   }
 
@@ -3248,13 +3294,33 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
       }
     });
     socket.on('error', () => {
-      if (myGeneration !== generation) return;
-      // A socket error is a retry, not a verdict: the switch is still on, so the Host
-      // comes back on its own rather than asking the user to press reconnect.
-      void dropAndRetry('Cindy relay 连接出错').then(() => undefined, () => undefined);
+      if (myGeneration !== generation || socketErrorTimer !== null) return;
+      // ws emits error before close: let close classify 4410 before changing generation.
+      socketErrorTimer = setTimeoutImpl(() => {
+        socketErrorTimer = null;
+        if (myGeneration === generation && active) void dropAndRetry('Cindy relay 连接出错').catch(() => {});
+      }, 1000);
+      socketErrorTimer?.unref?.();
     });
-    socket.on('close', () => {
+    socket.on('close', (code) => {
       if (myGeneration !== generation || !active) return;
+      if (socketErrorTimer !== null) { clearTimeoutImpl(socketErrorTimer); socketErrorTimer = null; }
+      if (code === 4410) {
+        // A server removal is an authorization decision, not a transient outage.
+        deviceRecovery.required = true;
+        deviceRecovery.closeCode = 4410;
+        deviceRecovery.lastError = null;
+        recoveryCredential = socketSession;
+        cancelReconnect();
+        status.setHost(null);
+        status.setState('failed', removedMessage);
+        const closing = disconnect({ keepSwitch: true });
+        const closingGeneration = generation;
+        removalCleanup = closing.then(() => {
+          if (!stopped && active && generation === closingGeneration) status.setState('failed', removedMessage);
+        }).catch(error => recordHandlerError('device-removed', error));
+        return;
+      }
       void dropAndRetry('与 Cindy relay 的连接已断开').then(() => undefined, () => undefined);
     });
   }
@@ -3262,6 +3328,10 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
   /** Bring the relay up. Safe to call repeatedly; only the first call connects. */
   async function connect() {
     if (stopped || connecting === generation || ws !== null || !active) return;
+    if (deviceRecovery.required) {
+      status.setState('failed', removedMessage);
+      return;
+    }
     const myGeneration = ++generation;
     connecting = myGeneration;
     try {
@@ -3330,6 +3400,11 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
    *   attempt) instead of returning the status to `disconnected`.
    */
   async function disconnect({ keepSwitch = false, preserveExports = false } = {}) {
+    initialSession = null;
+    rejoinController?.abort();
+    rejoinController = null;
+    deviceRecovery.rejoining = false;
+    if (socketErrorTimer !== null) { clearTimeoutImpl(socketErrorTimer); socketErrorTimer = null; }
     source?.manualCompact?.cancelAll('Host link disconnected');
     source?.forkSession?.cancelAll();
     source?.keywordSearch?.cancelAll();
@@ -3402,6 +3477,7 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
     if (!keepSwitch) {
       status.setLogin({ authenticated: false, required: false });
       status.reset();
+      if (deviceRecovery.required && recoveryCredential) status.setLogin({ authenticated: true, required: false, kind: recoveryCredential.kind, identifier: recoveryCredential.identifier, realm: recoveryCredential.realm ?? null });
     }
   }
 
@@ -3431,6 +3507,8 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
     const wanted = next?.transportEnabled === true || next?.remoteControlEnabled === true;
 
     if (!wanted) {
+      // Initial OFF is not a new switch-off: a login made while off may supply the
+      // first ON handshake. A real ON→OFF teardown invalidates it in disconnect.
       if (active) {
         active = false;
         await disconnect();
@@ -3480,11 +3558,12 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
       if (!active || stopped || !source || !owner || !deviceId || !['waiting', 'connected'].includes(status.snapshot().state)) return undefined;
       return { dataOwnerId: 'dsh:' + owner.runtimeId + ':' + deviceId + ':' + sourceRevision, ownerGeneration: owner.epoch };
     },
-    getStatus: () => ({ ...status.snapshot(), pluginVersion: HOST_PLUGIN_VERSION, nameSync: deviceNameSync.snapshot(), inputDelivery: { ready: activeDelivery !== null, version: activeDelivery ? 1 : null, pending: activeDelivery?.diagnostics().slice(0, 30) ?? [], lastError: deliveryLastError }, liveAssistant: [...liveAssistantWatches].map(([sessionId, state]) => ({
+    getStatus: () => ({ ...status.snapshot(), deviceRecovery: { ...deviceRecovery }, pluginVersion: HOST_PLUGIN_VERSION, nameSync: deviceNameSync.snapshot(), inputDelivery: { ready: activeDelivery !== null, version: activeDelivery ? 1 : null, pending: activeDelivery?.diagnostics().slice(0, 30) ?? [], lastError: deliveryLastError }, liveAssistant: [...liveAssistantWatches].map(([sessionId, state]) => ({
       sessionId, oversizedRepairs: state.oversizedRepairs,
       waitingDurable: [...state.delivered.values()].reduce((count, delivered) => count + delivered.waitingDurable.size, 0),
     })) }),
     deleteDevice,
+    rejoinDevice,
     subscribeStatus: (listener) => status.subscribe(listener),
     /** The most recent invokes this Host served, for the status route's diagnostics. */
     getInvokeLog: () => invokeLog.slice(),
@@ -3732,7 +3811,26 @@ export async function startHost(initialSource, settings = DEFAULT_HOST_SETTINGS,
     reconnectNow,
     disconnect,
     // Explicit successful login/select only; never called by Export or refresh.
-    beginIdentityChange: () => disconnect({ keepSwitch: true }),
+    cancelDeviceRecovery: () => {
+      initialSession = null;
+      // Once POST succeeded, the recovery owns a connect generation as well.
+      // Fence only that connect; a failed login must not tear down ordinary links.
+      if (rejoinController && !deviceRecovery.required) {
+        void disconnect({ keepSwitch: true }).catch(error => recordHandlerError('cancel-recovery', error));
+        status.setState('disconnected', '重新加入后的连接已取消；设备登记可能已恢复');
+      } else {
+        rejoinController?.abort();
+        rejoinController = null;
+        deviceRecovery.rejoining = false;
+      }
+    },
+    beginIdentityChange: () => {
+      recoveryCredential = null;
+      deviceRecovery.required = false;
+      deviceRecovery.closeCode = null;
+      deviceRecovery.lastError = null;
+      return disconnect({ keepSwitch: true });
+    },
     getTransferDiagnostics: () => ({ ...transferDiagnostics.snapshot(), jobs: fileExports.getStats() }),
     getListDeliveryDiagnostics: () => ({ ...listDelivery.diagnostics(), transfer: listEncoder.diagnostics() }),
     setSource,

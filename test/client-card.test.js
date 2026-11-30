@@ -539,6 +539,7 @@ function pageHarness(scope, fetch) {
       if (!(index in states)) states[index] = initial;
       return [states[index], (value) => { states[index] = typeof value === 'function' ? value(states[index]) : value; }];
     },
+    useRef(initial) { const index = cursor++; if (!(index in states)) states[index] = { current: initial }; return states[index]; },
     useCallback: (callback) => callback,
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
     useEffect: (callback) => { effect = callback; },
@@ -571,6 +572,28 @@ function findElement(element, predicate) {
     if (match) return match;
   }
 }
+
+test('removed-device card offers explicit rejoin, hides reconnect and blocks duplicate submissions', async () => {
+  let requests = 0, finish;
+  const status = { state: 'failed', login: { authenticated: true }, deviceRecovery: { required: true, rejoining: false } };
+  const scope = makeScope({ transportEnabled: true });
+  const page = pageHarness(scope, async (url, init) => {
+    if (url.endsWith('/status')) return { ok: true, json: async () => ({ ok: true, status }) };
+    assert.equal(url, '/api/dsh-cindy-host/rejoin'); assert.equal(init.body, '{}'); requests++;
+    await new Promise(resolve => { finish = resolve; });
+    return { ok: false, json: async () => ({ ok: false, message: '服务不支持重新加入' }) };
+  });
+  const cleanup = await page.start();
+  try {
+    assert.match(page.html(), /重新加入此设备/); assert.doesNotMatch(page.html(), />重新连接</);
+    const button = findElement(page.tree(), node => node.type === 'button' && node.props.children === '重新加入此设备');
+    const first = button.props.onClick(); await button.props.onClick(); assert.equal(requests, 1);
+    finish(); await first; assert.match(page.html(), /服务不支持重新加入/);
+    scope.getSnapshot().value.transportEnabled = false;
+    assert.equal(findElement(page.tree(), node => node.type === 'button' && node.props.children === '重新加入此设备').props.disabled, true);
+    assert.match(page.html(), /请先打开连接开关/);
+  } finally { cleanup(); }
+});
 
 test('poll failures show an error rather than disconnected, and recover on a valid poll', async () => {
   let body = { ok: false };

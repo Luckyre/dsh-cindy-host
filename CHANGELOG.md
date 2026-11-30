@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.48 — 2026-11-30
+
+- Treat DeviceLink close `4410` as a removed-device terminal state, not an endless network retry. Preserve credentials, stop retries, and expose a clear recovery action.
+- Add explicit **Rejoin this device** to the settings card. One user click sends one same-region official `POST /api/device-link/rejoin` with no device override. Validate the returned identity; cancellation, logout, account changes and late responses cannot reopen a superseded connection. Ordinary connection switches and timers never rejoin automatically.
+- Carry newly saved sign-in credentials into the first handshake without first refreshing away their registration proof, including login while the connection switch is initially off. Later ordinary reconnects retain credential refresh.
+- Keep the DSH compatibility allowlist from 0.1.47 and Cindy handshake identity `0.1.82`. Release does not install into the daily profile, restart DSH, or restore a removed production device; live handset acceptance remains separate.
+
 ## 0.1.47 — 2026-11-30
 
 - Add exact Agent, Session and Settings peers for DSH `0.2.3-alpha.3` and its Schemastery `3.20.0-alpha.2` peer. Keep the existing peer allowlist entries and Cindy handshake identity `0.1.82`. The DSH alpha CLI requires Node.js `^24.22.3 || >=26.13.1`.

@@ -37,6 +37,15 @@ function validRealmMetadata(session) {
 const invalidRealm = () => ({ ok: false, reason: 'SESSION_REALM_MISMATCH', message: 'Cindy 账号区域配置无效，请重新登录' });
 const superseded = () => ({ ok: false, reason: 'OWNER_UNVERIFIED', message: 'Cindy 登录归属已变化，未采用旧操作结果' });
 
+/** Read the just-saved explicit login without rotating away its sign-in proof. */
+export async function resolveFreshLoginSession(captured, ports = {}) {
+  const revision = credentialRevision;
+  const stored = await (ports.loadSession ?? loadSession)();
+  if (revision !== credentialRevision || !sameCredential(captured, stored)) return superseded();
+  if (!validRealmMetadata(captured)) return invalidRealm();
+  return { ok: true, session: { ...captured } };
+}
+
 /** Refresh only a captured authenticated lease, never import another stored identity. */
 export async function refreshOwnedCredential(captured, ports = {}) {
   const load = ports.loadSession ?? loadSession;

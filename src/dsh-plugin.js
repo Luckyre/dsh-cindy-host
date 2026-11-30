@@ -1933,7 +1933,7 @@ export function apply(ctx, config) {
   let runtimeQueue = Promise.resolve();
   let runtimeDisposed = false;
   let disposeLoginRoutes = async () => {};
-  function rebuildRuntime(_session, lease = () => true) {
+  function rebuildRuntime(initialSession, lease = () => true) {
     const replacement = runtimeQueue.catch(() => {}).then(async () => {
       if (runtimeDisposed || !lease()) return;
       const previous = runtime; runtime = undefined;
@@ -1942,6 +1942,8 @@ export function apply(ctx, config) {
       let admitted = false;
       const next = await startHost(undefined, scope.get(), {
         credentialPorts,
+        // Preserve explicit sign-in proof for the first hello, before any refresh.
+        initialSession,
         // A provider, not a snapshot: these callbacks come from the injected
         // session service, which activates after `startHost` already awaited a
         // Cindy session. Capturing them here would freeze an empty set and make a
