@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.47 — 2026-11-30
+
+- Add exact Agent, Session and Settings peers for DSH `0.2.3-alpha.3` and its Schemastery `3.20.0-alpha.2` peer. Keep the existing peer allowlist entries and Cindy handshake identity `0.1.82`. The DSH alpha CLI requires Node.js `^24.22.3 || >=26.13.1`.
+
 ## 0.1.46 — 2026-11-23
 
 - Add exact Agent, Session and Settings peers for DSH `0.2.3-alpha.2` and its Schemastery `3.20.0-alpha.1` peer. The host supplies the DSH packages. The DSH alpha CLI requires Node.js `^24.22.3 || >=26.13.1`.

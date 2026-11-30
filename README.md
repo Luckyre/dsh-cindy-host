@@ -4,16 +4,16 @@ A Host-side adapter connecting current Cindy clients to DeepSeek Harness.
 
 ## Requirements and installation
 
-Version **0.1.46** adds the exact DSH `0.2.3-alpha.2` carrier. That DSH release requires Node.js `^24.22.3 || >=26.13.1`. Cindy DeviceLink uses wire protocol 1 and the Host advertises app version `0.1.82`.
+Version **0.1.47** adds the exact DSH `0.2.3-alpha.3` carrier and its Schemastery `3.20.0-alpha.2` peer. That DSH release requires Node.js `^24.22.3 || >=26.13.1`. Cindy DeviceLink uses wire protocol 1 and the Host advertises app version `0.1.82`.
 
 **Upgrade boundary:** list discovery temporarily excludes sessions explicitly reported by DSH as `migration-required`; their logs are not deleted. Native migration back to the current format restores discovery. Initial coverage of a large corpus and resource pressure can still exceed the five-second read budget. Do not clear credentials or repeatedly sign in to mask synchronization failures. See [0.1.44 scope and verification](<doc/releases/0.1.44.md>).
 
-The Agent, Session and Settings peer allowlist includes `0.2.3-alpha.2` and the versions previously admitted by 0.1.45: `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1`, `0.2.2-alpha.2` and `0.2.1-rc.3` through `0.2.1-rc.5`. Use the Node version required by the selected DSH release. Refer to the local verification report for the runtime coverage of 0.1.46. Real Cindy sign-in and handset use require account-based testing.
+The Agent, Session and Settings peer allowlist includes `0.2.3-alpha.3`, `0.2.3-alpha.2`, `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1`, `0.2.2-alpha.2` and `0.2.1-rc.3` through `0.2.1-rc.5`. Use the Node version required by the selected DSH release. Refer to the local verification report for the runtime coverage of 0.1.47. Real Cindy sign-in and handset use require account-based testing.
 
-Install the local 0.1.46 tarball in a CLI-managed profile:
+Install the local 0.1.47 tarball in a CLI-managed profile:
 
 ```sh
-dsh plugin --profile <profile> add ./dsh-cindy-host-0.1.46.tgz
+dsh plugin --profile <profile> add ./dsh-cindy-host-0.1.47.tgz
 ```
 
 Reload the Host plugin after installation. A full DSH restart is separate. Keep existing Cindy sign-in, device identity and settings; do not run two Host processes with the same identity.
