@@ -1,4 +1,4 @@
-﻿# ADR: Preserve model availability through a minimal cross-client display projection
+# ADR: Preserve model availability through a minimal cross-client display projection
 
 ## Context
 
@@ -6,7 +6,7 @@ The desktop provider-list integration switched controllers away from capabilitie
 
 ## Decision
 
-DSH modelCatalog remains the sole owner of routable providers and models. The Host owns only the Cindy wire projection, shared by desktop and mobile; it must preserve required non-sensitive eligibility evidence without duplicating execution routing or inventing a second model table. For compatibility with the measured older desktop decoder, enrich missing context capacity only from DSH exact-route metadata (`llm.resolveModelInfo`); never invent a positive value. Capacity remains display metadata, not route membership: failed/unknown lookups retain the catalog model at 0, with the explicit consequence that the older desktop decoder can still filter it. The accepted incident scope was the seven measured real-capacity models, not unknown-capacity models. The precise current contract and code anchors belong to [runtime Truth](<.claw/truth/dsh-cindy-host-new-session-runtime.md>).
+DSH modelCatalog remains the sole owner of routable providers and models. The Host owns only the Cindy wire projection, shared by desktop and mobile; it must preserve required non-sensitive eligibility evidence without duplicating execution routing or inventing a second model table. Provider rows also carry Cindy's required `auth: { method: 'none' }` display marker so the desktop default-model classifier can safely inspect `auth.native`; this does not claim provider authentication and must not project credentials or native subscription identity. DSH retains authentication and routing authority. For compatibility with the measured older desktop decoder, enrich missing context capacity only from DSH exact-route metadata (`llm.resolveModelInfo`); never invent a positive value. Capacity remains display metadata, not route membership: failed/unknown lookups retain the catalog model at 0, with the explicit consequence that the older desktop decoder can still filter it. The accepted incident scope was the seven measured real-capacity models, not unknown-capacity models. The precise current contract and code anchors belong to [runtime Truth](<.claw/truth/dsh-cindy-host-new-session-runtime.md>).
 
 Acceptance must follow real producer output through actual consumer selection logic and a running installed Host, with phone confirmation kept distinct from source and package checks. [Verification Truth](<.claw/truth/dsh-cindy-host-verification.md>) owns the evidence ladder and release observations.
 

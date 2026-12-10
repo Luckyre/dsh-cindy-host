@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.50 — 2026-12-11
+
+- Fix a Cindy desktop render error when opening a remote new task: the Host's model provider list now includes Cindy's display-only `auth: { method: 'none' }` marker. Provider authentication and model routing remain in DSH; no upstream credentials are exposed.
+- Keep the exact DSH compatibility allowlist and Cindy handshake identity from 0.1.49.
+
 ## 0.1.49 — 2026-12-09
 
 - Adapt native Session surface imports for DSH `0.2.3-alpha.4` without changing the history, fork, search, or attachment folding rules. Keep the existing legacy surface path on older DSH versions.
