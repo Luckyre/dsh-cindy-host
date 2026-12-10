@@ -9,13 +9,13 @@
  * Why *append-origin* events rather than the model-visible surface: the surface
  * deliberately shadows replaced ranges, so a landed replacement would erase
  * conversation the user already saw. The transcript's durable source material is
- * the append-origin events (`@deepseek-ai/dsh-session/surface`).
+ * the append-origin events, read through the native Session surface API.
  *
  * The per-event projection is DSH's own pure `deriveEventMessage`, not a
  * reimplementation: it is documented as THE per-node rule that delivery, durable
  * history, and model requests all share, so a second copy here would drift.
  */
-import { deriveEventMessage, isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface';
+import { deriveEventMessage, isAppendSurfaceEvent } from './dsh-session-surface.js';
 import { createHistoryProjection } from './history-snapshot.js';
 import { turnDiagnosticRow, turnStateFromEvents } from './turn-error.js';
 import { advanceInterruptionMetadata } from './diagnostic-presentation.js';

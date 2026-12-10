@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { deriveEventMessage, isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface';
+import { deriveEventMessage, isAppendSurfaceEvent } from './dsh-session-surface.js';
 import { nativeMessageImages, attachmentImageUrl, parseAttachmentImageUrl, isImageDescriptor } from './host-attachment-reference.js';
 import { renderBoundedThumbnail } from './host-file-thumbnail.js';
 import { MEDIA_FETCH_MAX_BYTES, INLINE_ORIGINAL_MAX_BYTES, STAGING_CACHE_MAX, STAGING_CACHE_TTL_MS, isThumbnailableMime } from './host-media-fetch.js';

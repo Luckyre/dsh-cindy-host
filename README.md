@@ -4,16 +4,16 @@ A Host-side adapter connecting current Cindy clients to DeepSeek Harness.
 
 ## Requirements and installation
 
-Version **0.1.48** fixes recovery after a device is removed in Cindy: `4410` stops automatic retries and the settings card offers an explicit **Rejoin this device** action. Newly saved login credentials reach the first handshake before refresh. The exact DSH `0.2.3-alpha.3` and Schemastery `3.20.0-alpha.2` support from 0.1.47 is preserved; that DSH release requires Node.js `^24.22.3 || >=26.13.1`. Cindy DeviceLink still uses wire protocol 1 and the Host advertises app version `0.1.82`.
+Version **0.1.49** supports DSH `0.2.3-alpha.4` and its Schemastery `3.20.0-alpha.3` peer while retaining previous exact compatibility entries. For this DSH alpha, use Node.js `^24.22.3 || >=26.13.1`. The native Session surface and model catalog work with both the newer and older SDK. Removed-device recovery from 0.1.48 is unchanged; Cindy DeviceLink uses wire protocol 1 and advertises Host app version `0.1.82`.
 
 **Upgrade boundary:** list discovery temporarily excludes sessions explicitly reported by DSH as `migration-required`; their logs are not deleted. Native migration back to the current format restores discovery. Initial coverage of a large corpus and resource pressure can still exceed the five-second read budget. Do not clear credentials or repeatedly sign in to mask synchronization failures. See [0.1.44 scope and verification](<doc/releases/0.1.44.md>).
 
-The Agent, Session and Settings peer allowlist includes `0.2.3-alpha.3`, `0.2.3-alpha.2`, `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1`, `0.2.2-alpha.2` and `0.2.1-rc.3` through `0.2.1-rc.5`. Use the Node version required by the selected DSH release. Refer to the local verification report for the runtime coverage of 0.1.47. Real Cindy sign-in and handset use require account-based testing.
+The Agent, Session and Settings peer allowlist includes `0.2.3-alpha.4`, `0.2.3-alpha.3`, `0.2.3-alpha.2`, `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1`, `0.2.2-alpha.2` and `0.2.1-rc.3` through `0.2.1-rc.5`. Use the Node version required by the selected DSH release. Isolated Windows installation and runtime loading were verified with DSH `0.2.3-alpha.4` and `0.2.2-rc.5`. Real Cindy sign-in and handset use require account-based testing.
 
-Install the local 0.1.48 tarball in a CLI-managed profile:
+Install the exact release in a CLI-managed profile:
 
 ```sh
-dsh plugin --profile <profile> add ./dsh-cindy-host-0.1.48.tgz
+dsh plugin --profile <profile> add dsh-cindy-host@0.1.49
 ```
 
 Reload the Host plugin after installation. A full DSH restart is separate. Keep existing Cindy sign-in, device identity and settings; do not run two Host processes with the same identity.

@@ -1,4 +1,4 @@
-import { foldSurface, deriveEventMessage } from '@deepseek-ai/dsh-session/surface';
+import { foldSurface, deriveEventMessage } from './dsh-session-surface.js';
 import { toCindyMessageRows } from './cindy-message-row.js';
 import { promptRpcIdOf } from './dsh-message-fold.js';
 import { refusalError } from './cindy-channels.js';

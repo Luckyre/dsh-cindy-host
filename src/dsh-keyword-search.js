@@ -1,4 +1,4 @@
-import { foldSurface } from '@deepseek-ai/dsh-session/surface';
+import { foldSurface } from './dsh-session-surface.js';
 import { foldSessionEvent } from './dsh-message-fold.js';
 import { refusalError } from './cindy-channels.js';
 const bad = text => refusalError('BAD_REQUEST', text);

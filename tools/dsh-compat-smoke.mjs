@@ -23,7 +23,7 @@ const anchor = pathToFileURL(join(runtimeDir, 'package.json'));
 const requireRuntime = createRequire(anchor);
 const load = name => import(pathToFileURL(requireRuntime.resolve(`@deepseek-ai/${name}`)));
 const version = JSON.parse(await readFile(requireRuntime.resolve('@deepseek-ai/dsh-session/package.json'), 'utf8')).version;
-assert.ok(['0.2.2-alpha.2', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5', '0.2.3-alpha.2', '0.2.3-alpha.3'].includes(version), 'This fixture matrix targets the reviewed DSH carriers with a preset lease');
+assert.ok(['0.2.2-alpha.2', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-alpha.4'].includes(version), 'This fixture matrix targets the reviewed DSH carriers with a preset lease');
 const manifest = JSON.parse(await readFile(join(pluginDir, 'package.json'), 'utf8'));
 const requirePlugin = createRequire(pathToFileURL(join(pluginDir, 'package.json')));
 for (const peer of ['dsh-agent', 'dsh-session', 'dsh-settings', 'schemastery']) {
@@ -32,10 +32,10 @@ for (const peer of ['dsh-agent', 'dsh-session', 'dsh-settings', 'schemastery']) 
 const { evaluatePluginCompatibility } = await load('dsh-app-boot');
 let count = 0;
 function passed(name) { count++; console.log(`PASS ${name}`); }
-for (const supported of ['0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-alpha.2', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5', '0.2.3-alpha.2', '0.2.3-alpha.3']) {
+for (const supported of ['0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-alpha.2', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-alpha.4']) {
   assert.equal(evaluatePluginCompatibility(manifest, {}, supported), undefined);
 }
-for (const unsupported of ['0.2.2-alpha.1', '0.2.2-alpha.3', '0.2.2-rc.4', '0.2.2-rc.6', '0.2.2', '0.2.3-alpha.1', '0.2.3-alpha.4', '0.2.3', '0.3.0']) {
+for (const unsupported of ['0.2.2-alpha.1', '0.2.2-alpha.3', '0.2.2-rc.4', '0.2.2-rc.6', '0.2.2', '0.2.3-alpha.1', '0.2.3-alpha.5', '0.2.3', '0.3.0']) {
   assert.ok(evaluatePluginCompatibility(manifest, {}, unsupported));
 }
 passed('actual DSH compatibility evaluator admits reviewed carriers and rejects unreviewed ones');
@@ -43,10 +43,13 @@ const semver = requireRuntime('semver');
 const schemaVersion = JSON.parse(await readFile(requireRuntime.resolve('@deepseek-ai/schemastery/package.json'), 'utf8')).version;
 assert.ok(semver.satisfies(schemaVersion, manifest.peerDependencies['@deepseek-ai/schemastery']));
 assert.ok(!semver.satisfies('3.18.6-alpha.2', manifest.peerDependencies['@deepseek-ai/schemastery']));
-assert.ok(!semver.satisfies('3.20.0-alpha.3', manifest.peerDependencies['@deepseek-ai/schemastery']));
+assert.ok(!semver.satisfies('3.20.0-alpha.4', manifest.peerDependencies['@deepseek-ai/schemastery']));
 passed('the actual DSH Schemastery satisfies the plugin peer, without admitting future alphas');
+const splitSurface = version === '0.2.3-alpha.4';
 for (const [module, exportName, methods] of [
-  ['dsh-api-session-controller', 'SessionController', ['list', 'create', 'resolveAgent', 'selectModel', 'modelCatalog', 'prompt', 'updateQueue', 'cancel']],
+  ['dsh-api-session-controller', 'SessionController', ['list', 'create', 'resolveAgent', 'selectModel', 'prompt', 'updateQueue', 'cancel',
+    ...(splitSurface ? [] : ['modelCatalog'])]],
+  ...(splitSurface ? [['dsh-api-settings-controller', 'ModelController', ['catalog']]] : []),
   ['dsh-settings', 'SettingsForms', ['describe', 'update', 'replace', 'mutate']],
   ['dsh-workspace', 'WorkspaceRegistry', ['archiveSession', 'unarchiveSession']],
 ]) {
@@ -60,15 +63,29 @@ passed('DSH controller/settings/archive method contracts remain present (signatu
 const plugin = await import(pathToFileURL(join(pluginDir, 'src/dsh-plugin.js')));
 const { foldSessionEvent, promptRpcIdOf } = await import(pathToFileURL(join(pluginDir, 'src/dsh-message-fold.js')));
 const { durableInputEvidence } = await import(pathToFileURL(join(pluginDir, 'src/dsh-input-delivery.js')));
-const { Session, SessionId } = await load('dsh-session');
+const sessionApi = await load('dsh-session');
+const surface = await import(pathToFileURL(join(pluginDir, 'src/dsh-session-surface.js')));
+const surfaceEvents = splitSurface ? sessionApi : await load('dsh-session/surface');
+const store = splitSurface ? await load('dsh-session-store') : surfaceEvents;
+assert.equal(surface.foldSurface, store.foldSurface);
+assert.equal(surface.deriveEventMessage, surfaceEvents.deriveEventMessage);
+assert.equal(surface.isAppendSurfaceEvent, surfaceEvents.isAppendSurfaceEvent);
 const { createUserMessage, createAssistantMessage } = await load('dsh-llm');
-const session = Session.create(SessionId('compat-alpha'));
+const id = sessionApi.SessionId('compat-alpha');
+const session = splitSurface
+  ? store.Session.fromData(new (await load('dsh-session-data')).ArraySessionData(
+    sessionApi.checkSessionLog(id, sessionApi.buildSessionHeader(id), undefined, undefined, 'snapshot'),
+  ), { mode: 'create' })
+  : sessionApi.Session.create(id);
 const user = session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'alpha prompt' }], source: { kind: 'user', rpcId: 'alpha-input' } }), { surfaceOp: 'append' });
 assert.equal(promptRpcIdOf(user), 'alpha-input');
 assert.equal(foldSessionEvent(user, { sessionId: session.id }).length, 1);
 const assistant = session.append('assistant/message', { turn: 1, step: 1, message: createAssistantMessage({ content: [{ type: 'text', text: 'alpha answer' }] }), stream: [] }, { surfaceOp: 'append' });
 assert.equal(foldSessionEvent(assistant, { sessionId: session.id }).length, 1);
-assert.equal(durableInputEvidence(session.snapshotEvents(), session.id).users[0].clientId, 'alpha-input');
+const events = session.snapshotEvents();
+const liveNodes = surface.foldSurface(events).nodes;
+assert.ok(liveNodes.includes(user.seq) && liveNodes.includes(assistant.seq));
+assert.equal(durableInputEvidence(events, session.id).users[0].clientId, 'alpha-input');
 passed('real DSH Session events fold into Cindy rows and preserve durable input identity');
 
 const { Context } = await load('cordis');
@@ -77,7 +94,7 @@ const root = new Context();
 try {
   await root.plugin(Loader, { baseUrl: anchor.href });
   for (const [id, name, config] of [
-    ['sessions', 'dsh-session'],
+    ['sessions', splitSurface ? 'dsh-session-store' : 'dsh-session'],
     ['session-projections', 'dsh-session-projection'],
     ['agents', 'dsh-agent'],
     ['skills', 'dsh-skill'],

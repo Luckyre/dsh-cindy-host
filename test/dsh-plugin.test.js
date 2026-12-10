@@ -638,6 +638,33 @@ test('picker catalog enriches exact route capacity from the injected LLM owner',
   assert.deepEqual(catalog.routableProviders, raw.routableProviders);
 });
 
+test('the split DSH model controller owns catalog and provider resolution', async () => {
+  const defaultRoute = { provider: 'native', model: 'm' };
+  const catalog = { default: defaultRoute, groups: [{ id: 'native', models: [{ id: 'm' }] }] };
+  const selected = [];
+  const modelController = {
+    async catalog() { assert.equal(this, modelController); return catalog; },
+  };
+  const ctx = makeCtx({
+    modelController,
+    sessionController: { async selectModel(value) { selected.push(value); } },
+  });
+  const source = buildDshSource(ctx, 'sessionController');
+  assert.ok(ctx.record.injected.includes('modelController'));
+  assert.deepEqual((await source.modelCatalog()).default, defaultRoute);
+  await source.selectModel({ sessionId: 's', model: 'm' });
+  assert.deepEqual(selected, [{ sessionId: 's', ...defaultRoute }]);
+});
+
+test('a split catalog error is not retried through the legacy owner', async () => {
+  const failure = new Error('native catalog unavailable');
+  const source = buildDshSource(makeCtx({
+    modelController: { async catalog() { throw failure; } },
+    sessionController: { modelCatalog() { assert.fail('legacy catalog must not mask a native failure'); } },
+  }), 'sessionController');
+  await assert.rejects(source.modelCatalog(), error => error === failure);
+});
+
 test('does not expose model selection when the native DSH controller lacks it', () => {
   const source = buildDshSource(makeCtx({
     sessionController: { list: async () => [], modelCatalog: async () => ({ groups: [] }) },

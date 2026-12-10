@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.49 — 2026-12-09
+
+- Adapt native Session surface imports for DSH `0.2.3-alpha.4` without changing the history, fork, search, or attachment folding rules. Keep the existing legacy surface path on older DSH versions.
+- Read the model catalog through the new native model controller when present; retain the older session-controller read.
+- Add the exact DSH `0.2.3-alpha.4` and Schemastery `3.20.0-alpha.3` peers. Node.js requirements are set by the selected DSH release; the alpha requires `^24.22.3 || >=26.13.1`. Cindy handshake identity is unchanged.
+
 ## 0.1.48 — 2026-11-30
 
 - Treat DeviceLink close `4410` as a removed-device terminal state, not an endless network retry. Preserve credentials, stop retries, and expose a clear recovery action.

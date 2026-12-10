@@ -169,7 +169,7 @@ export function buildDshSource(ctx, serviceName, options = {}) {
      * same trap the original `apiProxy` seam fell into. Neither is required, so
      * each keeps its own availability instead of failing the whole Host.
      */
-    const controls = { planMode: undefined, permissionPresets: undefined, fileUploads: undefined, tokenMeter: undefined, llm: undefined, sessionTitle: undefined, skills: undefined, workspaceRegistry: undefined };
+    const controls = { planMode: undefined, permissionPresets: undefined, fileUploads: undefined, tokenMeter: undefined, llm: undefined, modelController: undefined, sessionTitle: undefined, skills: undefined, workspaceRegistry: undefined };
     ctx.inject(['workspaceRegistry'], (workspaceCtx) => {
       controls.workspaceRegistry = workspaceCtx.get('workspaceRegistry');
       return () => { controls.workspaceRegistry = undefined; };
@@ -203,6 +203,19 @@ export function buildDshSource(ctx, serviceName, options = {}) {
       controls.llm = llmCtx.get('llm');
       return () => { controls.llm = undefined; };
     });
+    ctx.inject(['modelController'], (modelCtx) => {
+      controls.modelController = modelCtx.get('modelController');
+      return () => { controls.modelController = undefined; };
+    });
+
+    async function readModelCatalog() {
+      // The newer host moved this read out of sessionController. A native
+      // catalog error is authoritative: do not hide it behind a second read.
+      const models = controls.modelController;
+      if (typeof models?.catalog === 'function') return models.catalog();
+      if (typeof sessionController.modelCatalog === 'function') return sessionController.modelCatalog();
+      throw refusalError('NOT_AVAILABLE', 'native model catalog is not composed');
+    }
     // The title service owns the log-backed title fold and its provider, so the
     // controller's "regenerate title" action goes through it rather than through a
     // second title path of our own.
@@ -447,7 +460,7 @@ export function buildDshSource(ctx, serviceName, options = {}) {
         };
       }
       try {
-        const catalog = await sessionController.modelCatalog();
+        const catalog = await readModelCatalog();
         const fallback = catalog?.default;
         if (typeof fallback?.provider === 'string' && fallback.provider !== ''
           && typeof fallback?.model === 'string' && fallback.model !== '') {
@@ -470,7 +483,7 @@ export function buildDshSource(ctx, serviceName, options = {}) {
      */
     async function supportedEfforts(selection) {
       try {
-        const catalog = await sessionController.modelCatalog();
+        const catalog = await readModelCatalog();
         const groups = Array.isArray(catalog?.groups) ? catalog.groups : [];
         const group = groups.find((entry) => entry?.id === selection.provider);
         const model = (Array.isArray(group?.models) ? group.models : []).find((entry) => entry?.id === selection.model);
@@ -503,7 +516,7 @@ export function buildDshSource(ctx, serviceName, options = {}) {
     async function applyModelSelection({ sessionId, provider, model, reasoningEffort }) {
       let resolved = provider;
       if (typeof resolved !== 'string' || resolved === '') {
-        const catalog = await sessionController.modelCatalog();
+        const catalog = await readModelCatalog();
         const groups = Array.isArray(catalog?.groups) ? catalog.groups : [];
         resolved = groups.find((group) => (Array.isArray(group?.models) ? group.models : [])
           .some((entry) => entry?.id === model))?.id;
@@ -1142,7 +1155,7 @@ export function buildDshSource(ctx, serviceName, options = {}) {
        * feature, it looks like a Host with nothing to offer.
        */
       modelCatalog: async () => {
-        const catalog = await sessionController.modelCatalog();
+        const catalog = await readModelCatalog();
         const llm = controls.llm;
         const enriched = await enrichModelCatalog(catalog,
           typeof llm?.resolveModelInfo === 'function' ? llm.resolveModelInfo.bind(llm) : undefined);
