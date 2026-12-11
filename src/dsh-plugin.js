@@ -17,6 +17,7 @@ import { createDshBackgroundJobs } from './dsh-background-jobs.js';
 import { createDshSubagentReads } from './dsh-subagent-reads.js';
 import { createDshReminders } from './dsh-reminders.js';
 import { createDshProjectOrder } from './dsh-project-order.js';
+import { readDshRecentProjects } from './dsh-recent-projects.js';
 import { createDshReferenceHistory } from './dsh-reference-history.js';
 import { readActiveSessionSummaries } from './dsh-active-sessions.js';
 import { createMessageCounter, createMessageReader, foldSessionEvent, isHarnessNotice, promptRpcIdOf } from './dsh-message-fold.js';
@@ -889,6 +890,7 @@ export function buildDshSource(ctx, serviceName, options = {}) {
     sessionSource.referenceHistory = referenceHistory;
     return {
       referenceHistory,
+      listRecentProjects: () => readDshRecentProjects(ctx.get('workspaceRegistry')),
       projectOrder,
       reminders,
       subagentReads,
@@ -1590,6 +1592,7 @@ export function capabilityProvider(sources) {
     subagentReads: sources.subagentReads,
     reminders: sources.reminders,
     projectOrder: sources.projectOrder,
+    listRecentProjects: sources.listRecentProjects,
     referenceHistory: sources.referenceHistory,
     fileBrowser: sources.fileBrowser,
   };

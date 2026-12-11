@@ -162,6 +162,7 @@ test('the supported set is exactly what the router serves', () => {
     'maker:schedule:create',
     'maker:schedule:update',
     'maker:schedule:delete',
+    'local-db:recent-workdirs:list',
     'sidebar-settings:get-project-order',
     'sidebar-settings:apply-project-order',
     'local-db:history:messages',

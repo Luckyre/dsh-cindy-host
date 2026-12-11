@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.51 — 2026-12-11
+
+- Fix Cindy desktop's remote project picker by serving `local-db:recent-workdirs:list` from DSH's registered workspaces, including projects without tasks. The response is read-only; it does not scan the filesystem or add remote project removal.
+- Keep the exact DSH compatibility allowlist and Cindy handshake identity from 0.1.50.
+
 ## 0.1.50 — 2026-12-11
 
 - Fix a Cindy desktop render error when opening a remote new task: the Host's model provider list now includes Cindy's display-only `auth: { method: 'none' }` marker. Provider authentication and model routing remain in DSH; no upstream credentials are exposed.
