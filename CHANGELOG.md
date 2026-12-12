@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.52 — 2026-12-12
+
+- Add exact DSH `0.3.0-alpha.1` and Schemastery `3.20.0-alpha.4` peers. Exercise session events with the native session data provider on this SDK. Previous carriers, Cindy wire protocol and handshake identity are unchanged.
+
 ## 0.1.51 — 2026-12-11
 
 - Fix Cindy desktop's remote project picker by serving `local-db:recent-workdirs:list` from DSH's registered workspaces, including projects without tasks. The response is read-only; it does not scan the filesystem or add remote project removal.
