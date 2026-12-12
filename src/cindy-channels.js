@@ -247,6 +247,7 @@ export const SUPPORTED_CHANNELS = Object.freeze([
   'maker:schedule:create',
   'maker:schedule:update',
   'maker:schedule:delete',
+  'local-db:recent-workdirs:list',
   'sidebar-settings:get-project-order',
   'sidebar-settings:apply-project-order',
   'local-db:history:messages',
@@ -1535,8 +1536,17 @@ export function createChannelRouter({
       return invokeResult(request, { accepted: true });
     }
 
-    // Approvals. The questions are DSH's own pending `approval/request`s, routed
-    // here only while a controller is watching the asking session.
+    if (channel === 'local-db:recent-workdirs:list') {
+      if (args.length || (request.payload.args !== undefined && !Array.isArray(request.payload.args))) {
+        return invokeError(request, 'BAD_REQUEST', 'Recent project listing accepts no arguments');
+      }
+      try {
+        const rows = await capabilitiesNow().listRecentProjects?.();
+        if (Array.isArray(rows)) return invokeResult(request, rows);
+      } catch { /* Do not expose native error details or pretend the registry is empty. */ }
+      return invokeError(request, 'NOT_AVAILABLE', 'Native Workspace directory is unavailable');
+    }
+
     if (channel === 'sidebar-settings:get-project-order' || channel === 'sidebar-settings:apply-project-order') {
       const read = channel === 'sidebar-settings:get-project-order';
       if (args.length !== (read ? 0 : 1)) return invokeError(request, 'BAD_REQUEST', 'Invalid project-order argument count');

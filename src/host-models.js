@@ -206,6 +206,9 @@ export function toProviderList(catalog, agentKinds = []) {
       name: typeof group.name === 'string' && group.name !== '' ? group.name : group.id,
       agents,
       connected: routable.has(group.id),
+      // Cindy's desktop default picker reads auth.native on every ProviderView.
+      // The controller does not authenticate to these providers; DSH owns access.
+      auth: { method: 'none' },
       // Cindy registry requires routing[agent] to exist before a runtime is selectable.
       // Empty markers advertise our aliases without inventing a wire protocol or
       // exposing DSH execution details (endpoints, credentials, or headers).

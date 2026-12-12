@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.52 — 2026-12-12
+
+- Add exact DSH `0.3.0-alpha.1` and Schemastery `3.20.0-alpha.4` peers. Exercise session events with the native session data provider on this SDK. Previous carriers, Cindy wire protocol and handshake identity are unchanged.
+
+## 0.1.51 — 2026-12-11
+
+- Fix Cindy desktop's remote project picker by serving `local-db:recent-workdirs:list` from DSH's registered workspaces, including projects without tasks. The response is read-only; it does not scan the filesystem or add remote project removal.
+- Keep the exact DSH compatibility allowlist and Cindy handshake identity from 0.1.50.
+
+## 0.1.50 — 2026-12-11
+
+- Fix a Cindy desktop render error when opening a remote new task: the Host's model provider list now includes Cindy's display-only `auth: { method: 'none' }` marker. Provider authentication and model routing remain in DSH; no upstream credentials are exposed.
+- Keep the exact DSH compatibility allowlist and Cindy handshake identity from 0.1.49.
+
 ## 0.1.49 — 2026-12-09
 
 - Adapt native Session surface imports for DSH `0.2.3-alpha.4` without changing the history, fork, search, or attachment folding rules. Keep the existing legacy surface path on older DSH versions.

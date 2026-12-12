@@ -116,9 +116,11 @@ test('missing or invalid context capacity never removes a catalog model', () => 
 test('provider runtime markers contain no execution details and remain isolated', () => {
   const input = catalog();
   input.groups[0].routing = { codex: { endpoint: 'private-endpoint', auth: 'private-key', headers: { Authorization: 'private-header' } } };
+  input.groups[0].auth = { method: 'oauth', native: 'codex', token: 'private-token' };
   const result = toProviderList(input, ['codex', 'pi', 'codex', '', null]);
   for (const provider of result.providers) {
-    assert.deepEqual(Object.keys(provider).sort(), ['agents', 'connected', 'id', 'models', 'name', 'routing']);
+    assert.deepEqual(Object.keys(provider).sort(), ['agents', 'auth', 'connected', 'id', 'models', 'name', 'routing']);
+    assert.deepEqual(provider.auth, { method: 'none' }, 'renderer metadata is not the upstream auth configuration');
     assert.deepEqual(provider.agents, ['codex', 'pi']);
     assert.deepEqual(provider.routing, { codex: {}, pi: {} });
     assert.deepEqual(Object.keys(provider.models), provider.agents);

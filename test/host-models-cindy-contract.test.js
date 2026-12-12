@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { toProviderList } from '../src/host-models.js';
@@ -9,27 +8,14 @@ import { buildDshSource } from '../src/dsh-plugin.js';
 import { loadCindyModelConsumers } from './support/cindy-model-consumers.js';
 
 // Optional cross-repository check against real Cindy consumers, not a copied predicate.
-// CINDY_SOURCE_ROOT=<checkout> node --test test/host-models-cindy-contract.test.js
-// Requires a Node runtime with registerHooks and native TypeScript stripping.
+// CINDY_SOURCE_ROOT=<checkout> node --experimental-transform-types --test test/host-models-cindy-contract.test.js
+// Requires a Node runtime with registerHooks and TypeScript transformation.
 test('Host wire providers survive shared Cindy registry derivation (not desktop ingress)', {
   skip: !process.env.CINDY_SOURCE_ROOT && 'Set CINDY_SOURCE_ROOT to test the real Cindy consumers',
 }, async () => {
-  const { registerHooks } = await import('node:module');
-  const root = pathToFileURL(resolve(process.env.CINDY_SOURCE_ROOT, 'packages/model-providers/src') + '/');
-  const hooks = registerHooks({
-    resolve(specifier, context, next) {
-      // Cindy TS sources use .js ESM specifiers. Resolve only inside this package.
-      if (context.parentURL?.startsWith(root.href) && specifier.startsWith('./') && specifier.endsWith('.js')) {
-        const ts = new URL(specifier.slice(0, -3) + '.ts', context.parentURL);
-        if (existsSync(ts)) return next(ts.href, context);
-      }
-      return next(specifier, context);
-    },
-  });
+  const client = await loadCindyModelConsumers(process.env.CINDY_SOURCE_ROOT);
   try {
-    const { connectedProvidersForAgent } = await import(new URL('registry.ts', root));
-    const { buildProviderSections } = await import(new URL('sections.ts', root));
-    const { unifiedModelEntries } = await import(new URL('unifiedSelection.ts', root));
+    const { connectedProvidersForAgent, buildProviderSections, unifiedModelEntries } = client;
     // Current DSH buildModelCatalog exports id/name/description/reasoning only.
     const model = { id: 'gpt-x', name: 'GPT X',
       reasoning: { efforts: [{ id: 'low' }, { id: 'high' }], defaultEffort: 'high' } };
@@ -77,9 +63,7 @@ test('Host wire providers survive shared Cindy registry derivation (not desktop 
     const failure = await router(request);
     assert.equal(failure.payload.ok, false);
     assert.equal(failure.payload.error.code, 'NOT_AVAILABLE', 'failure must not reuse the last successful catalog');
-  } finally {
-    hooks.deregister();
-  }
+  } finally { client.dispose(); }
 });
 
 test('one source/router response survives real desktop ingress and mobile cache before selection', {
@@ -146,6 +130,33 @@ test('one source/router response survives real desktop ingress and mobile cache 
     assert.equal(failure.payload.ok, false);
     assert.equal(failure.payload.error.code, 'NOT_AVAILABLE');
   } finally { client.evictMobileProviders(device); client.dispose(); }
+});
+
+test('remote new-task defaults can classify a Host provider without Cindy credentials', {
+  skip: !process.env.CINDY_SOURCE_ROOT && 'Set CINDY_SOURCE_ROOT to run the real Cindy default picker',
+}, async () => {
+  const client = await loadCindyModelConsumers(process.env.CINDY_SOURCE_ROOT);
+  try {
+    const router = createChannelRouter({ listSessions: async () => [], subscribers: new Set(),
+      resolveCapabilities: () => ({ modelCatalog: async () => ({
+        routableProviders: ['openai'],
+        groups: [{ id: 'openai', models: [{ id: 'gpt-6.2-sol', contextWindow: 128_000 }] }],
+      }) }),
+    });
+    const reply = await router({ id: 'remote-draft', src: 'desktop', type: 'invoke',
+      payload: { channel: 'maker:provider:list', args: [] } });
+    assert.equal(reply.payload.ok, true);
+    const wire = JSON.parse(JSON.stringify(reply.payload.result));
+    const resolveDefault = (payload) => client.resolveNewMakerDefaultTuple({
+      ...client.parseDesktopProviders(payload), providersLoading: false,
+      availableAgentsLoaded: true, availableAgents: new Set(['cc', 'codex', 'pi']),
+    });
+    const legacy = { ...wire, providers: wire.providers.map(({ auth, ...provider }) => provider) };
+    assert.throws(() => resolveDefault(legacy), { name: 'TypeError', message: /reading 'native'/ });
+    assert.equal(resolveDefault(wire), null, 'remote DSH providers are not Cindy subscription defaults');
+    const desktop = client.parseDesktopProviders(wire);
+    assert.deepEqual(client.connectedProvidersForAgent(desktop.providers, 'codex').map(p => p.id), ['openai']);
+  } finally { client.dispose(); }
 });
 
 // This tests the shipped Host against the unmodified Cindy guard. Native DSH's
